@@ -18,9 +18,10 @@ public class AlphaInitializer implements ParticleInitializer {
 
     @Override
     public void initParticle(Particle particle, Random random) {
-        particle.mAlpha = (int) mInitialValue;
-        particle.mAlphaSpeed = (mFinalValue - mInitialValue) / (particle.mDuration - mStartDelay);
-        particle.mAlphaStartDelay = mStartDelay;
+        particle.mAlpha = mInitialValue;
+        long span = particle.mDuration - mStartDelay;
+        particle.mAlphaSpeed = (span > 0L) ? (mFinalValue - mInitialValue) / span : 0f;
+        particle.mAlphaStartDelay = Math.max(0L, mStartDelay);
     }
 
 }

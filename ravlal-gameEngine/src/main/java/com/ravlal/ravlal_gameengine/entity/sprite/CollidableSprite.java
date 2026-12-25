@@ -16,6 +16,10 @@ public abstract class CollidableSprite extends Sprite implements Collidable {
         super(game, drawableId);
     }
 
+    protected CollidableSprite(Game game, int drawableId, int maxDimensionPx) {
+        super(game, drawableId, maxDimensionPx);
+    }
+
     @Override
     public CollisionType getCollisionType() {
         return mCollisionType;
@@ -42,17 +46,27 @@ public abstract class CollidableSprite extends Sprite implements Collidable {
 
     @Override
     public void onPostUpdate(long elapsedMillis) {
+        if (mCollisionShape == null) {
+            return;
+        }
+        float centerX = mX + mWidth * 0.5f;
+        float centerY = mY + mHeight * 0.5f;
+        if (!Float.isFinite(centerX) || !Float.isFinite(centerY)) {
+            return;
+        }
         // We align the collision shape to center of sprite
-        mCollisionShape.setCollisionBoundsPosition((int) mX + mWidth / 2, (int) mY + mHeight / 2);
+        mCollisionShape.setCollisionBoundsPosition((int) centerX, (int) centerY);
     }
 
     @Override
     public void draw(Canvas canvas) {
         if (Game.getDebugMode()) {
-            if (getCollisionType() != CollisionType.NONE) {
-                // Draw collision shape on screen
-                canvas.drawBitmap(mCollisionShape.getCollisionBitmap(), null,
-                        mCollisionShape.getCollisionBounds(), null);
+            if (getCollisionType() != CollisionType.NONE && mCollisionShape != null) {
+                android.graphics.Bitmap cb = mCollisionShape.getCollisionBitmap();
+                if (cb != null && !cb.isRecycled()) {
+                    // Draw collision shape on screen
+                    canvas.drawBitmap(cb, null, mCollisionShape.getCollisionBounds(), null);
+                }
             }
         }
         super.draw(canvas);

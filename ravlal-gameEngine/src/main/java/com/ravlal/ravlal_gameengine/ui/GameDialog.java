@@ -75,7 +75,7 @@ public class GameDialog implements OnTouchListener, Animation.AnimationListener 
             return;
         }
         mIsHiding = true;
-        mParent.dismissDialog();
+        mParent.dismissDialog(this);
         startHideAnimation();
         onDismiss();
     }
@@ -95,7 +95,7 @@ public class GameDialog implements OnTouchListener, Animation.AnimationListener 
     //========================================================
 
     private void startShowAnimation() {
-        if (mEnterAnimationId == 0) {
+        if (mEnterAnimationId == 0 || mRootView == null) {
             return;
         }
         Animation enterAnimation = AnimationUtils.loadAnimation(mParent, mEnterAnimationId);
@@ -103,7 +103,8 @@ public class GameDialog implements OnTouchListener, Animation.AnimationListener 
     }
 
     private void startHideAnimation() {
-        if (mExitAnimationId == 0) {
+        if (mExitAnimationId == 0 || mRootView == null
+                || mParent.isFinishing() || mParent.isDestroyed()) {
             hideViews();
             return;
         }
@@ -114,9 +115,19 @@ public class GameDialog implements OnTouchListener, Animation.AnimationListener 
 
     private void hideViews() {
         mIsShowing = false;
-        mRootLayout.removeView(mRootView);
-        ViewGroup activityRoot = (ViewGroup) mParent.findViewById(android.R.id.content);
-        activityRoot.removeView(mRootLayout);
+        if (mRootView != null) {
+            mRootView.clearAnimation();
+        }
+        if (mRootLayout != null) {
+            mRootLayout.removeView(mRootView);
+        }
+        if (!mParent.isFinishing() && !mParent.isDestroyed()) {
+            ViewGroup activityRoot = (ViewGroup) mParent.findViewById(android.R.id.content);
+            if (activityRoot != null && mRootLayout != null) {
+                activityRoot.removeView(mRootLayout);
+            }
+        }
+        mRootLayout = null;
         onHide();
     }
 

@@ -19,8 +19,9 @@ public class ScaleInitializer implements ParticleInitializer {
     @Override
     public void initParticle(Particle particle, Random random) {
         particle.mScale = mInitialValue;
-        particle.mScaleSpeed = (mFinalValue - mInitialValue) / (particle.mDuration - mStartDelay);
-        particle.mScaleStartDelay = mStartDelay;
+        long span = particle.mDuration - mStartDelay;
+        particle.mScaleSpeed = (span > 0L) ? (mFinalValue - mInitialValue) / span : 0f;
+        particle.mScaleStartDelay = Math.max(0L, mStartDelay);
     }
 
 }

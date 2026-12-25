@@ -30,6 +30,9 @@ public abstract class GameObject implements Updatable, GameEventListener {
 
     @Override
     public void removeFromGame() {
+        if (!mIsActive) {
+            return;
+        }
         mIsActive = false;
         mGame.getGameEngine().removeUpdatable(this);
         onRemove();

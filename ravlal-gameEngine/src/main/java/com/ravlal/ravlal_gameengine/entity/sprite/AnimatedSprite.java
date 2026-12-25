@@ -51,18 +51,23 @@ public abstract class AnimatedSprite extends Sprite {
 
     @Override
     public void onPreUpdate(long elapsedMillis) {
-        if (!mIsRunning) {
+        if (!mIsRunning || mAnimatedBitmaps == null || mAnimatedBitmaps.length == 0
+                || mTimePreFrame <= 0L || elapsedMillis <= 0L) {
             return;
         }
         mTotalTime += elapsedMillis;
-        if (mTotalTime >= mTimePreFrame) {
+        while (mTotalTime >= mTimePreFrame) {
+            mTotalTime -= mTimePreFrame;
             if (mFrame < mAnimatedBitmaps.length - 1) {
                 mFrame++;
             } else {
+                long remainder = mTotalTime;
                 repeatAnimation();
+                mTotalTime = remainder;
             }
-            mBitmap = mAnimatedBitmaps[mFrame];
-            mTotalTime = 0;
+            if (mFrame >= 0 && mFrame < mAnimatedBitmaps.length) {
+                mBitmap = mAnimatedBitmaps[mFrame];
+            }
         }
     }
 

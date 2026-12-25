@@ -4,9 +4,11 @@ import android.graphics.Canvas;
 
 import com.ravlal.ravlal_gameengine.Game;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 public abstract class UIGameObject extends GameObject implements Drawable {
 
-    private boolean mUIHaveChanged = false;
+    private final AtomicBoolean mUIHaveChanged = new AtomicBoolean(false);
 
     private final Runnable mRunnable = new Runnable() {
         @Override
@@ -23,8 +25,13 @@ public abstract class UIGameObject extends GameObject implements Drawable {
 
     @Override
     public void draw(Canvas canvas) {
-        mGame.getGameActivity().runOnUiThread(mRunnable);
-        mUIHaveChanged = false;
+        if (mUIHaveChanged.getAndSet(false)) {
+            com.ravlal.ravlal_gameengine.ui.GameActivity activity = mGame.getGameActivity();
+            if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                android.view.View decor = activity.getWindow().getDecorView();
+                decor.post(mRunnable);
+            }
+        }
     }
 
     @Override
@@ -34,11 +41,11 @@ public abstract class UIGameObject extends GameObject implements Drawable {
 
     @Override
     public boolean isVisible() {
-        return mUIHaveChanged;
+        return mUIHaveChanged.get();
     }
 
     protected void drawUI() {
-        mUIHaveChanged = true;
+        mUIHaveChanged.set(true);
     }
 
 }

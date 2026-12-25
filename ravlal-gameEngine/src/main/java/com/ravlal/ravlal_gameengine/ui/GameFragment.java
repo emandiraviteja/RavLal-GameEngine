@@ -19,7 +19,9 @@ public class GameFragment extends Fragment {
                 ViewTreeObserver viewTreeObserver = view.getViewTreeObserver();
                 if (viewTreeObserver.isAlive()) {
                     viewTreeObserver.removeOnGlobalLayoutListener(this);
-                    onLayoutCreated();
+                    if (isAdded()) {
+                        onLayoutCreated();
+                    }
                 }
             }
         });
@@ -37,7 +39,10 @@ public class GameFragment extends Fragment {
     }
 
     public void showDialog(GameDialog newDialog) {
-        getGameActivity().showDialog(newDialog);
+        GameActivity activity = getGameActivity();
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+            activity.showDialog(newDialog);
+        }
     }
 
 }

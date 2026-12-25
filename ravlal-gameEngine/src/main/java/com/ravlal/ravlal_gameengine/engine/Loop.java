@@ -1,6 +1,11 @@
 package com.ravlal.ravlal_gameengine.engine;
 
+import java.util.concurrent.locks.LockSupport;
+
 public abstract class Loop extends Thread implements Loopable {
+
+    private static final long NANOS_PER_MILLI = 1_000_000L;
+    private static final long MAX_ELAPSED_MILLIS = 50L;
 
     protected final GameEngine mGameEngine;
 
@@ -15,54 +20,87 @@ public abstract class Loop extends Thread implements Loopable {
 
     @Override
     public void run() {
-        long elapsedTimeMillis;
-        long currentTimeMillis;
-        long previousTimeMillis = System.currentTimeMillis();
+        long previousTimeNanos = System.nanoTime();
+        long residualNanos = 0L;
 
-        while (mIsRunning) {
-            currentTimeMillis = System.currentTimeMillis();
-            elapsedTimeMillis = currentTimeMillis - previousTimeMillis;
-            if (mIsPause) {
-                while (mIsPause) {
-                    try {
-                        synchronized (mLock) {
-                            mLock.wait();
-                        }
-                    } catch (InterruptedException e) {
-                        // We stay on the loop
-                    }
+        while (true) {
+            synchronized (mLock) {
+                if (!mIsRunning) {
+                    break;
                 }
-                currentTimeMillis = System.currentTimeMillis();
+                if (mIsPause) {
+                    while (mIsPause && mIsRunning) {
+                        try {
+                            mLock.wait();
+                        } catch (InterruptedException e) {
+                            // Re-check mIsPause and mIsRunning
+                        }
+                    }
+                    if (!mIsRunning) {
+                        break;
+                    }
+                    previousTimeNanos = System.nanoTime();
+                    residualNanos = 0L;
+                }
             }
+            long currentTimeNanos = System.nanoTime();
+            long elapsedNanos = (currentTimeNanos - previousTimeNanos) + residualNanos;
+            previousTimeNanos = currentTimeNanos;
+            if (elapsedNanos < 0L) {
+                elapsedNanos = 0L;
+            }
+
+            long elapsedTimeMillis = elapsedNanos / NANOS_PER_MILLI;
+            residualNanos = elapsedNanos % NANOS_PER_MILLI;
+
+            if (elapsedTimeMillis > MAX_ELAPSED_MILLIS) {
+                elapsedTimeMillis = MAX_ELAPSED_MILLIS;
+                residualNanos = 0L;
+            }
+
             onLoopUpdate(elapsedTimeMillis);
-            previousTimeMillis = currentTimeMillis;
         }
     }
 
     @Override
     public void startLoop() {
-        mIsRunning = true;
-        mIsPause = false;
+        synchronized (mLock) {
+            if (mIsRunning || getState() != State.NEW) {
+                return;
+            }
+            mIsRunning = true;
+            mIsPause = false;
+        }
         start();
     }
 
     @Override
     public void stopLoop() {
-        mIsRunning = false;
-        resumeLoop();
+        synchronized (mLock) {
+            mIsRunning = false;
+            mIsPause = false;
+            mLock.notifyAll();
+        }
+        LockSupport.unpark(this);
     }
 
     @Override
     public void pauseLoop() {
-        mIsPause = true;
+        synchronized (mLock) {
+            if (!mIsRunning) {
+                return;
+            }
+            mIsPause = true;
+        }
+        LockSupport.unpark(this);
     }
 
     @Override
     public void resumeLoop() {
-        if (mIsPause) {
-            mIsPause = false;
-            synchronized (mLock) {
-                mLock.notify();
+        synchronized (mLock) {
+            if (mIsPause) {
+                mIsPause = false;
+                mLock.notifyAll();
             }
         }
     }

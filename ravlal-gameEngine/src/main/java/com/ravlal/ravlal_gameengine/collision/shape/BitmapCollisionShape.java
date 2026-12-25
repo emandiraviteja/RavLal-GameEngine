@@ -10,11 +10,31 @@ import android.graphics.Rect;
 
 public class BitmapCollisionShape extends CollisionShape {
 
-    private final Bitmap mCollisionBitmap;
+    private Bitmap mCollisionBitmap;
+    private final int mMaskWidth;
+    private final int mMaskHeight;
+    private final boolean[] mFilledMask;
 
     public BitmapCollisionShape(Bitmap bitmap, int width, int height) {
         super(width, height);
-        mCollisionBitmap = getBitmap(bitmap, width, height);
+        int safeW = Math.max(1, width);
+        int safeH = Math.max(1, height);
+        if (bitmap == null || bitmap.isRecycled()) {
+            mCollisionBitmap = null;
+            mMaskWidth = 0;
+            mMaskHeight = 0;
+            mFilledMask = new boolean[0];
+            return;
+        }
+        mCollisionBitmap = getBitmap(bitmap, safeW, safeH);
+        mMaskWidth = mCollisionBitmap.getWidth();
+        mMaskHeight = mCollisionBitmap.getHeight();
+        int[] pixels = new int[mMaskWidth * mMaskHeight];
+        mCollisionBitmap.getPixels(pixels, 0, mMaskWidth, 0, 0, mMaskWidth, mMaskHeight);
+        mFilledMask = new boolean[pixels.length];
+        for (int i = 0; i < pixels.length; i++) {
+            mFilledMask[i] = Color.alpha(pixels[i]) != 0;
+        }
     }
 
     private Bitmap getBitmap(Bitmap sourceBitmap, int width, int height) {
@@ -31,6 +51,26 @@ public class BitmapCollisionShape extends CollisionShape {
     @Override
     public Bitmap getCollisionBitmap() {
         return mCollisionBitmap;
+    }
+
+    public int getMaskWidth() {
+        return mMaskWidth;
+    }
+
+    public int getMaskHeight() {
+        return mMaskHeight;
+    }
+
+    public boolean[] getFilledMask() {
+        return mFilledMask;
+    }
+
+    @Override
+    public void release() {
+        if (mCollisionBitmap != null && !mCollisionBitmap.isRecycled()) {
+            mCollisionBitmap.recycle();
+        }
+        mCollisionBitmap = null;
     }
 
 }

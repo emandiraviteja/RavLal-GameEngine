@@ -19,6 +19,7 @@ public class QuadTreeNode {
 
     public final List<Collidable> mCollidables = new ArrayList<>();
     private final List<QuadTreeNode> mChildren = new ArrayList<>(4);
+    private boolean mHasActive = true;
 
     public QuadTreeNode(QuadTree quadTree) {
         mParent = quadTree;
@@ -28,22 +29,52 @@ public class QuadTreeNode {
         mArea.set(area);
     }
 
+    public void setArea(int left, int top, int right, int bottom) {
+        mArea.set(left, top, right, bottom);
+    }
+
+    void setHasActive(boolean hasActive) {
+        mHasActive = hasActive;
+    }
+
     public void checkCollision(GameEngine gameEngine, List<Collision> detectedCollisions) {
+        if (!mHasActive) {
+            return;
+        }
         int size = mCollidables.size();
-        if (size > MAX_OBJECTS_TO_CHECK && mParent.getPoolSize() >= 4) {
-            // Divide the area in 4 part
+        if (size > MAX_OBJECTS_TO_CHECK && mParent.getPoolSize() >= 4
+                && mArea.width() > 1 && mArea.height() > 1) {
+            // Divide the area into 4 quadrants
             divideAndCheck(gameEngine, detectedCollisions);
         } else {
             for (int i = 0; i < size; i++) {
                 Collidable collidableA = mCollidables.get(i);
+                CollisionType typeA = collidableA.getCollisionType();
+                if (typeA == CollisionType.NONE) {
+                    continue;
+                }
                 for (int j = i + 1; j < size; j++) {
                     Collidable collidableB = mCollidables.get(j);
+                    CollisionType typeB = collidableB.getCollisionType();
+                    if (typeB == CollisionType.NONE) {
+                        continue;
+                    }
+                    if (typeA == CollisionType.PASSIVE && typeB == CollisionType.PASSIVE) {
+                        continue;
+                    }
                     if (CollisionHandler.isCollisionsDetected(collidableA, collidableB)) {
                         Collision c = Collision.init(collidableA, collidableB);
                         if (!hasBeenDetected(c, detectedCollisions)) {
                             detectedCollisions.add(c);
                             collidableA.onCollision(collidableB);
-                            collidableB.onCollision(collidableA);
+                            if (collidableB.getCollisionType() != CollisionType.NONE) {
+                                collidableB.onCollision(collidableA);
+                            }
+                            if (collidableA.getCollisionType() == CollisionType.NONE) {
+                                break;
+                            }
+                        } else {
+                            Collision.returnToPool(c);
                         }
                     }
                 }
@@ -57,26 +88,51 @@ public class QuadTreeNode {
         for (int i = 0; i < 4; i++) {
             mChildren.add(mParent.getNode());
         }
+        int startX = mArea.left;
+        int startY = mArea.top;
+        int midX = startX + mArea.width() / 2;
+        int midY = startY + mArea.height() / 2;
+        int endX = mArea.right;
+        int endY = mArea.bottom;
         // Check children collision
         for (int i = 0; i < 4; i++) {
             QuadTreeNode node = mChildren.get(i);
-            node.setArea(getArea(i));
+            switch (i) {
+                case 0:
+                    node.setArea(startX, startY, midX, midY);
+                    break;
+                case 1:
+                    node.setArea(midX, startY, endX, midY);
+                    break;
+                case 2:
+                    node.setArea(startX, midY, midX, endY);
+                    break;
+                default:
+                    node.setArea(midX, midY, endX, endY);
+                    break;
+            }
             node.checkObjects(mCollidables);
             node.checkCollision(gameEngine, detectedCollisions);
             // Clear and return to the pool
             node.mCollidables.clear();
+            node.mHasActive = true;
             mParent.returnToPool(node);
         }
     }
 
     private void checkObjects(List<Collidable> collidables) {
         mCollidables.clear();
+        mHasActive = false;
         int size = collidables.size();
         for (int i = 0; i < size; i++) {
             Collidable c = collidables.get(i);
-            if (c.getCollisionType() != CollisionType.NONE
+            CollisionType type = c.getCollisionType();
+            if (type != CollisionType.NONE
                     && Rect.intersects(c.getCollisionShape().getCollisionBounds(), mArea)) {
                 mCollidables.add(c);
+                if (type == CollisionType.ACTIVE) {
+                    mHasActive = true;
+                }
             }
         }
     }
@@ -89,25 +145,6 @@ public class QuadTreeNode {
             }
         }
         return false;
-    }
-
-    private Rect getArea(int area) {
-        int startX = mArea.left;
-        int startY = mArea.top;
-        int width = mArea.width();
-        int height = mArea.height();
-        switch (area) {
-            case 0:
-                return new Rect(startX, startY, startX + width / 2, startY + height / 2);
-            case 1:
-                return new Rect(startX + width / 2, startY, startX + width, startY + height / 2);
-            case 2:
-                return new Rect(startX, startY + height / 2, startX + width / 2, startY + height);
-            case 3:
-                return new Rect(startX + width / 2, startY + height / 2, startX + width, startY + height);
-        }
-
-        return null;
     }
 
 }

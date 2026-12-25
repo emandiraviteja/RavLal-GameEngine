@@ -38,21 +38,25 @@ public class ParticleSystem extends GameObject {
     private float mEmissionMaxY;
     private int mLayer;
 
-    private long mTimePerParticles = 1000 / RATE_NORMAL;
-    private long mDuration;
+    private final Object mStateLock = new Object();
+    private volatile long mTimePerParticles = 1000 / RATE_NORMAL;
+    private volatile long mDuration;
     private long mCurrentDuration;
     private long mTotalTime;
 
-    private boolean mIsEmitting;
+    private volatile boolean mIsEmitting;
 
     public ParticleSystem(Game game, int[] drawableIds, int size) {
         super(game);
         mPixelFactor = game.getPixelFactor();
         mRandom = game.getRandom();
+        if (drawableIds == null || drawableIds.length == 0 || size <= 0) {
+            return;
+        }
         // We add them to the pool now
         for (int i = 0; i < size; i++) {
             // Generate a random int from [0, length - 1]
-            int random = (int) (mRandom.nextFloat() * drawableIds.length);
+            int random = mRandom.nextInt(drawableIds.length);
             mParticlePool.add(new Particle(this, game, drawableIds[random]));
         }
     }
@@ -77,7 +81,11 @@ public class ParticleSystem extends GameObject {
     }
 
     public ParticleSystem setEmissionRate(int particlesPerSecond) {
-        mTimePerParticles = 1000 / particlesPerSecond;
+        if (particlesPerSecond <= 0) {
+            mTimePerParticles = Long.MAX_VALUE;
+        } else {
+            mTimePerParticles = Math.max(1L, 1000L / particlesPerSecond);
+        }
         return this;
     }
 
@@ -202,54 +210,88 @@ public class ParticleSystem extends GameObject {
     }
 
     public void emit() {
-        mIsEmitting = true;
-        mTotalTime = 0;
-        mCurrentDuration = 0;
+        synchronized (mStateLock) {
+            mIsEmitting = true;
+            mTotalTime = 0;
+            mCurrentDuration = 0;
+        }
     }
 
     public void stopEmit() {
-        mIsEmitting = false;
+        synchronized (mStateLock) {
+            mIsEmitting = false;
+        }
     }
 
     public void oneShot(float x, float y, int numParticles) {
-        mIsEmitting = false;
-        // We create particles based on the parameters
-        for (int i = 0; !mParticlePool.isEmpty() && i < numParticles; i++) {
-            addOneParticle(x, y);
+        stopEmit();
+        for (int i = 0; i < numParticles; i++) {
+            if (!addOneParticle(x, y)) {
+                break;
+            }
         }
     }
 
     @Override
     public void onUpdate(long elapsedMillis) {
-        if (!mIsEmitting) {
+        if (elapsedMillis <= 0L) {
             return;
         }
-        mTotalTime += elapsedMillis;
-        // Check is enough particles in pool, and time between particles
-        if (!mParticlePool.isEmpty() && mTotalTime >= mTimePerParticles) {
-            // Activate a new particle
-            updatePosition();
-            addOneParticle(mEmissionX, mEmissionY);
-            mTotalTime = 0;
+        int emitCount = 0;
+        synchronized (mStateLock) {
+            if (!mIsEmitting) {
+                return;
+            }
+            mTotalTime += elapsedMillis;
+            long interval = mTimePerParticles;
+            while (interval > 0L && mTotalTime >= interval) {
+                emitCount++;
+                mTotalTime -= interval;
+            }
+            if (mDuration > 0L) {
+                mCurrentDuration += elapsedMillis;
+                if (mCurrentDuration >= mDuration) {
+                    mIsEmitting = false;
+                    mCurrentDuration = 0;
+                }
+            }
         }
-
-        // Update ParticleSystem duration
-        if (mDuration != 0) {
-            mCurrentDuration += elapsedMillis;
-            if (mCurrentDuration >= mDuration) {
-                stopEmit();
-                mCurrentDuration = 0;
+        for (int i = 0; i < emitCount; i++) {
+            updatePosition();
+            if (!addOneParticle(mEmissionX, mEmissionY)) {
+                synchronized (mStateLock) {
+                    mTotalTime = 0L;
+                }
+                break;
             }
         }
     }
 
-    private void addOneParticle(float x, float y) {
-        Particle p = mParticlePool.remove(0);
+    private boolean addOneParticle(float x, float y) {
+        Particle p;
+        synchronized (mParticlePool) {
+            if (mParticlePool.isEmpty()) {
+                return false;
+            }
+            p = mParticlePool.remove(mParticlePool.size() - 1);
+        }
+        p.resetState();
         int size = mInitializers.size();
+        // Run DurationInitialize first so alpha/scale speeds never depend on builder call order.
         for (int i = 0; i < size; i++) {
-            mInitializers.get(i).initParticle(p, mRandom);
+            ParticleInitializer init = mInitializers.get(i);
+            if (init instanceof DurationInitialize) {
+                init.initParticle(p, mRandom);
+            }
+        }
+        for (int i = 0; i < size; i++) {
+            ParticleInitializer init = mInitializers.get(i);
+            if (!(init instanceof DurationInitialize)) {
+                init.initParticle(p, mRandom);
+            }
         }
         p.activate(x, y, mLayer);
+        return true;
     }
 
     private void updatePosition() {
@@ -264,7 +306,18 @@ public class ParticleSystem extends GameObject {
     }
 
     public void returnToPool(Particle particle) {
-        mParticlePool.add(particle);
+        if (particle == null) {
+            return;
+        }
+        synchronized (mParticlePool) {
+            int size = mParticlePool.size();
+            for (int i = 0; i < size; i++) {
+                if (mParticlePool.get(i) == particle) {
+                    return;
+                }
+            }
+            mParticlePool.add(particle);
+        }
     }
 
 }

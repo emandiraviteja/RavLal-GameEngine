@@ -1,8 +1,12 @@
 package com.ravlal.ravlal_gameengine.ui;
 
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -73,8 +77,13 @@ public class GameActivity extends AppCompatActivity {
     }
 
     public void dismissDialog() {
-        // Pop the last dialog in stack
-        mDialogStack.pop();
+        if (!mDialogStack.empty()) {
+            mDialogStack.pop();
+        }
+    }
+
+    public void dismissDialog(GameDialog dialog) {
+        mDialogStack.remove(dialog);
     }
 
     @Override
@@ -82,6 +91,7 @@ public class GameActivity extends AppCompatActivity {
         super.onPause();
         if (mSoundManager != null) {
             mSoundManager.pauseMusic();
+            mSoundManager.pauseAllSounds();
         }
     }
 
@@ -90,11 +100,13 @@ public class GameActivity extends AppCompatActivity {
         super.onResume();
         if (mSoundManager != null) {
             mSoundManager.resumeMusic();
+            mSoundManager.resumeAllSounds();
         }
     }
 
     @Override
     protected void onDestroy() {
+        mDialogStack.clear();
         super.onDestroy();
         if (mSoundManager != null) {
             mSoundManager.unloadMusic();
@@ -118,19 +130,34 @@ public class GameActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
-        View decorView = getWindow().getDecorView();
-        decorView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        applyImmersiveMode();
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
+            applyImmersiveMode();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyImmersiveMode() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                controller.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
             View decorView = getWindow().getDecorView();
             decorView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
